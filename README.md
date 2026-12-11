@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** logistic
+- [x] **2.** rbm_energy
 
 ---
 

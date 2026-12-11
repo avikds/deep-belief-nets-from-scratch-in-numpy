@@ -77,3 +77,53 @@ def sample_states(p, rng):
 
     return states.astype(np.float64)
 
+# Step 2 - rbm_energy
+def rbm_energy(v, h, W, b, c):
+    """
+    Compute the energy of a Restricted Boltzmann Machine (RBM).
+
+    The energy for each visible-hidden configuration is:
+
+        E(v, h) = -v.b - h.c - v.W.h
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Visible-unit states with shape (n, nv).
+    h : numpy.ndarray
+        Hidden-unit states with shape (n, nh).
+    W : numpy.ndarray
+        Weight matrix with shape (nv, nh).
+    b : numpy.ndarray
+        Visible-unit biases with shape (nv,).
+    c : numpy.ndarray
+        Hidden-unit biases with shape (nh,).
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array of shape (n,) containing the energy
+        of each visible-hidden configuration.
+    """
+
+    # Convert inputs to float64 for consistent numerical computation.
+    v = np.asarray(v, dtype=np.float64)
+    h = np.asarray(h, dtype=np.float64)
+    W = np.asarray(W, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    c = np.asarray(c, dtype=np.float64)
+
+    # Compute the visible-unit bias contribution.
+    visible_bias = v @ b
+
+    # Compute the hidden-unit bias contribution.
+    hidden_bias = h @ c
+
+    # Compute the interaction between visible and hidden units.
+    interaction = np.sum((v @ W) * h, axis=1)
+
+    # Combine all contributions to obtain the RBM energy.
+    energy = -(visible_bias + hidden_bias + interaction)
+
+    return energy.astype(np.float64)
+
