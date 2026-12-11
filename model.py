@@ -218,3 +218,58 @@ def visible_probs(h, W, b, n_labels=0):
 
     return probabilities
 
+# Step 4 - free_energy
+def free_energy(v, W, b, c):
+    """
+    Compute the free energy of visible vectors under a Restricted
+    Boltzmann Machine (RBM).
+
+    The free energy is:
+
+        F(v) = -v.b - sum_j log(1 + exp(c_j + (v.W)_j))
+
+    Uses numpy.logaddexp for numerical stability when hidden-unit
+    inputs have very large positive or negative values.
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Visible-unit states with shape (n, nv).
+    W : numpy.ndarray
+        Weight matrix with shape (nv, nh).
+    b : numpy.ndarray
+        Visible-unit biases with shape (nv,).
+    c : numpy.ndarray
+        Hidden-unit biases with shape (nh,).
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array of shape (n,) containing the free energy
+        of each visible configuration.
+    """
+
+    # Convert inputs to float64 for consistent numerical computation.
+    v = np.asarray(v, dtype=np.float64)
+    W = np.asarray(W, dtype=np.float64)
+    b = np.asarray(b, dtype=np.float64)
+    c = np.asarray(c, dtype=np.float64)
+
+    # Calculate the total input received by each hidden unit.
+    hidden_input = v @ W + c
+
+    # Calculate the visible-unit bias contribution.
+    visible_bias = v @ b
+
+    # Compute log(1 + exp(hidden_input)) in a numerically
+    # stable manner to prevent exponential overflow.
+    hidden_contribution = np.sum(
+        np.logaddexp(0.0, hidden_input),
+        axis=1
+    )
+
+    # Combine the visible and hidden contributions.
+    energy = -visible_bias - hidden_contribution
+
+    return energy.astype(np.float64)
+
