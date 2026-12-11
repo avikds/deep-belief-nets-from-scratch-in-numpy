@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** train_dbn
 - [x] **9.** classify
 - [x] **10.** down_pass
+- [x] **11.** generate
 
 ---
 

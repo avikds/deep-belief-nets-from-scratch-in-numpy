@@ -894,3 +894,126 @@ def down_pass(pen, layers, rng):
     # An empty layer list cannot produce an image.
     raise ValueError("The layers list must contain at least one RBM.")
 
+# Step 11 - generate
+def generate(dbn, label, n, n_gibbs, rng):
+    """
+    Generate class-conditioned digit images using a trained
+    Deep Belief Network (DBN).
+
+    The generation procedure consists of:
+
+        1. Initialize random binary images.
+        2. Perform a stochastic upward pass through all lower RBMs.
+        3. Run alternating Gibbs sampling in the top RBM while
+           keeping the selected digit label clamped.
+        4. Perform a downward generative pass to obtain pixel
+           probabilities.
+
+    Parameters
+    ----------
+    dbn : dict
+        Trained Deep Belief Network containing:
+            "layers": List of trained lower RBMs.
+            "top": Trained top-level associative-memory RBM.
+
+    label : int
+        Digit class to generate, between 0 and 9.
+
+    n : int
+        Number of images to generate.
+
+    n_gibbs : int
+        Number of alternating Gibbs sampling iterations
+        in the top-level RBM.
+
+    rng : numpy.random.Generator
+        NumPy random-number generator used for all sampling
+        operations.
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array of shape (n, 784) containing the generated
+        pixel probabilities.
+    """
+
+    # Validate the requested digit label.
+    if not isinstance(label, (int, np.integer)) or not 0 <= label < 10:
+        raise ValueError("label must be an integer between 0 and 9.")
+
+    # Initialize random binary images with each pixel having
+    # an activation probability of 0.5.
+    s = sample_states(
+        np.full((n, 784), 0.5, dtype=np.float64),
+        rng
+    )
+
+    # Step 2: Perform a stochastic upward pass through the
+    # lower RBMs, starting with the bottom layer.
+    for layer in dbn["layers"]:
+
+        # Calculate hidden activation probabilities and
+        # sample binary hidden states.
+        s = sample_states(
+            hidden_probs(s, layer["W"], layer["c"]),
+            rng
+        )
+
+    # Determine the number of penultimate-layer feature units.
+    k = s.shape[1]
+
+    # Create a one-hot representation of the requested digit.
+    # The same label is assigned to every generated sample.
+    label_states = np.zeros((n, 10), dtype=np.float64)
+    label_states[:, label] = 1.0
+
+    # Retrieve the trained top-level associative-memory RBM.
+    top = dbn["top"]
+
+    # Step 3: Run alternating Gibbs sampling in the top RBM.
+    # The ten label units remain clamped throughout sampling.
+    for _ in range(n_gibbs):
+
+        # Combine the current penultimate-layer states with
+        # the fixed one-hot label states.
+        top_visible = np.concatenate(
+            (s, label_states),
+            axis=1
+        )
+
+        # Sample the hidden states of the top-level RBM.
+        t = sample_states(
+            hidden_probs(
+                top_visible,
+                top["W"],
+                top["c"]
+            ),
+            rng
+        )
+
+        # Reconstruct visible-unit probabilities.
+        # The last ten visible units form the label softmax group.
+        visible_p = visible_probs(
+            t,
+            top["W"],
+            top["b"],
+            n_labels=10
+        )
+
+        # Sample only the first k feature units.
+        # The label units are never resampled.
+        s = sample_states(
+            visible_p[:, :k],
+            rng
+        )
+
+    # Step 4: Perform a downward generative pass through
+    # the lower RBMs to obtain the final pixel probabilities.
+    images = down_pass(
+        s,
+        dbn["layers"],
+        rng
+    )
+
+    return images.astype(np.float64)
+
