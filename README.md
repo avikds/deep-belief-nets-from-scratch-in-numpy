@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** train_rbm
 - [x] **7.** greedy_stack
 - [x] **8.** train_dbn
+- [x] **9.** classify
 
 ---
 

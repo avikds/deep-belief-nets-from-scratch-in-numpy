@@ -703,3 +703,132 @@ def train_dbn(x, labels, sizes, n_top, epochs, top_epochs, lr, rng):
         "errors": errors + [top_errors]
     }
 
+# Step 9 - classify
+def label_free_energies(pen, top):
+    """
+    Compute the free energies for all ten possible digit labels
+    under the top-level associative-memory RBM.
+
+    Each visible configuration consists of:
+        - The penultimate-layer feature probabilities.
+        - A one-hot vector representing one of the ten digit labels.
+
+    The function calculates all ten label-conditioned free energies
+    without explicitly constructing the full visible configuration
+    for every possible label.
+
+    Parameters
+    ----------
+    pen : numpy.ndarray
+        Penultimate-layer activation probabilities with shape (n, k).
+    top : dict
+        Trained top-level RBM containing:
+            "W": Weight matrix with shape (k + 10, nh).
+            "b": Visible biases with shape (k + 10,).
+            "c": Hidden biases with shape (nh,).
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array with shape (n, 10), where entry [i, d]
+        represents the free energy of sample i with label d.
+    """
+
+    # Convert inputs and model parameters to float64.
+    pen = np.asarray(pen, dtype=np.float64)
+    W = np.asarray(top["W"], dtype=np.float64)
+    b = np.asarray(top["b"], dtype=np.float64)
+    c = np.asarray(top["c"], dtype=np.float64)
+
+    # Determine the number of feature units and hidden units.
+    k = pen.shape[1]
+    n_hidden = W.shape[1]
+
+    # Separate the feature weights and label weights.
+    W_features = W[:k, :]
+    W_labels = W[k:k + 10, :]
+
+    # Separate the feature biases and label biases.
+    b_features = b[:k]
+    b_labels = b[k:k + 10]
+
+    # Calculate the hidden-unit input contributed by the
+    # penultimate-layer features.
+    # This contribution is shared across all ten labels.
+    feature_hidden_input = pen @ W_features + c
+
+    # Add each possible label's contribution to the hidden input.
+    # Resulting shape: (n, 10, n_hidden).
+    all_hidden_inputs = (
+        feature_hidden_input[:, np.newaxis, :]
+        + W_labels[np.newaxis, :, :]
+    )
+
+    # Compute the hidden-unit contribution using the numerically
+    # stable log(1 + exp(x)) operation.
+    hidden_contribution = np.sum(
+        np.logaddexp(0.0, all_hidden_inputs),
+        axis=2
+    )
+
+    # Calculate the visible-unit bias contribution from features.
+    feature_visible_bias = pen @ b_features
+
+    # Add the corresponding label bias for each possible digit.
+    visible_contribution = (
+        feature_visible_bias[:, np.newaxis]
+        + b_labels[np.newaxis, :]
+    )
+
+    # Compute the free energy for every sample and every label.
+    free_energies = (
+        -visible_contribution
+        - hidden_contribution
+    )
+
+    return free_energies.astype(np.float64)
+
+
+def classify(x, dbn):
+    """
+    Classify input digit images using the free-energy method
+    of a Deep Belief Network (DBN).
+
+    The classification procedure consists of:
+        1. Performing a deterministic bottom-up pass through
+           the trained lower RBMs.
+        2. Computing the free energy for all ten possible labels.
+        3. Selecting the label with the lowest free energy.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        Input digit images with shape (n, 784).
+    dbn : dict
+        Trained DBN containing:
+            "layers": List of trained lower RBMs.
+            "top": Trained top-level associative-memory RBM.
+
+    Returns
+    -------
+    numpy.ndarray
+        Integer array of shape (n,) containing predicted
+        digit labels from 0 to 9.
+    """
+
+    # Step 1: Perform a deterministic upward pass through
+    # all lower RBMs to obtain high-level feature probabilities.
+    pen = up_pass(x, dbn["layers"])
+
+    # Step 2: Calculate the free energies corresponding
+    # to all ten possible digit labels.
+    energies = label_free_energies(
+        pen,
+        dbn["top"]
+    )
+
+    # Step 3: Predict the label with the lowest free energy.
+    predictions = np.argmin(energies, axis=1)
+
+    return predictions
+
