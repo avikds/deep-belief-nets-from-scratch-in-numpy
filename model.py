@@ -359,3 +359,120 @@ def cd1_gradient(v0, W, b, c, rng, n_labels=0):
         v1.astype(np.float64)
     )
 
+# Step 6 - train_rbm
+def train_rbm(data, labels, n_hidden, epochs, lr, rng, n_labels=0):
+    """
+    Train a Restricted Boltzmann Machine (RBM) using Contrastive
+    Divergence with one Gibbs sampling step (CD-1).
+
+    Training is performed using balanced mini-batches generated
+    by balanced_batches(). The weights and biases are updated
+    using the positive-minus-negative phase learning signals.
+
+    Parameters
+    ----------
+    data : numpy.ndarray
+        Training data with shape (N, nv), containing values in [0, 1].
+    labels : numpy.ndarray
+        Digit class labels used to construct balanced mini-batches.
+    n_hidden : int
+        Number of hidden units in the RBM.
+    epochs : int
+        Number of complete training sweeps through the dataset.
+    lr : float
+        Learning rate used for updating weights and biases.
+    rng : numpy.random.Generator
+        NumPy random-number generator used for initialization,
+        mini-batch generation, and Gibbs sampling.
+    n_labels : int, optional
+        Number of visible label units forming a softmax group.
+        Defaults to 0.
+
+    Returns
+    -------
+    tuple
+        rbm : dict
+            Dictionary containing:
+                "W": Weight matrix with shape (nv, n_hidden).
+                "b": Visible biases with shape (nv,).
+                "c": Hidden biases with shape (n_hidden,).
+
+        errors : list
+            Per-epoch reconstruction errors, calculated as the
+            total squared reconstruction error divided by the
+            number of training cases in each epoch.
+    """
+
+    # Determine the number of training cases and visible units.
+    n_samples, n_visible = data.shape
+
+    # Initialize the weight matrix with small random values.
+    W = 0.01 * rng.standard_normal((n_visible, n_hidden))
+
+    # Initialize visible and hidden biases to zero.
+    b = np.zeros(n_visible, dtype=np.float64)
+    c = np.zeros(n_hidden, dtype=np.float64)
+
+    # Store the reconstruction error for each training epoch.
+    errors = []
+
+    # Train the RBM over the specified number of epochs.
+    for epoch in range(epochs):
+
+        # Generate balanced mini-batches using the digit labels.
+        batches = balanced_batches(labels, rng)
+
+        # Accumulate squared reconstruction errors for this epoch.
+        total_reconstruction_error = 0.0
+
+        # Track the total number of training cases processed.
+        total_cases = 0
+
+        # Process each balanced mini-batch.
+        for idx in batches:
+
+            # Extract the original visible vectors for this batch.
+            # The original training data is not modified.
+            v0 = data[idx]
+
+            # Calculate the CD-1 learning signals and reconstruct
+            # the visible-unit probabilities.
+            dW, db, dc, v1 = cd1_gradient(
+                v0, W, b, c, rng, n_labels=n_labels
+            )
+
+            # Update the weights using the positive-minus-negative
+            # phase correlation signal.
+            W += lr * dW
+
+            # Update the visible-unit biases.
+            b += lr * db
+
+            # Update the hidden-unit biases.
+            c += lr * dc
+
+            # Accumulate the squared reconstruction error.
+            # The sum includes every visible unit and every case.
+            total_reconstruction_error += np.sum(
+                (v0 - v1) ** 2
+            )
+
+            # Update the number of cases processed.
+            total_cases += v0.shape[0]
+
+        # Calculate the reconstruction error per training case
+        # for the entire epoch.
+        epoch_error = total_reconstruction_error / total_cases
+
+        # Record this epoch's reconstruction error.
+        errors.append(float(epoch_error))
+
+    # Package the trained RBM parameters into a dictionary.
+    rbm = {
+        "W": W,
+        "b": b,
+        "c": c
+    }
+
+    return rbm, errors
+
