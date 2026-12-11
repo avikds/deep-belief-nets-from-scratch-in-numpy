@@ -596,3 +596,110 @@ def greedy_stack(x, labels, sizes, epochs, lr, rng):
 
     return layers, errors
 
+# Step 8 - train_dbn
+def train_dbn(x, labels, sizes, n_top, epochs, top_epochs, lr, rng):
+    """
+    Train a Deep Belief Network (DBN) using greedy layer-wise
+    RBM pretraining and a label-aware top-level associative memory.
+
+    The training procedure consists of:
+
+        1. Greedy layer-wise training of the lower RBMs.
+        2. Computing the final hidden activation probabilities.
+        3. Appending one-hot encoded digit labels to those probabilities.
+        4. Training the top RBM with ten softmax label units.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        Original training data with shape (N, nv).
+    labels : numpy.ndarray
+        Digit class labels with values from 0 to 9.
+    sizes : list or tuple
+        Number of hidden units in each lower RBM, ordered
+        from bottom layer to top layer.
+    n_top : int
+        Number of hidden units in the top associative-memory RBM.
+    epochs : int
+        Number of training epochs for each lower RBM.
+    top_epochs : int
+        Number of training epochs for the top RBM.
+    lr : float
+        Learning rate used for training all RBMs.
+    rng : numpy.random.Generator
+        NumPy random-number generator used throughout training.
+
+    Returns
+    -------
+    dict
+        Dictionary containing:
+
+        "layers" : list
+            Trained lower RBMs, ordered from bottom to top.
+
+        "top" : dict
+            Trained top-level associative-memory RBM.
+
+        "errors" : list
+            Reconstruction error histories for all lower RBMs
+            followed by the top RBM.
+    """
+
+    # Convert labels into a one-dimensional integer array.
+    label_indices = np.asarray(labels).reshape(-1).astype(np.int64)
+
+    # Validate that every training example has a corresponding label.
+    if label_indices.shape[0] != x.shape[0]:
+        raise ValueError("The number of labels must match the number of training examples.")
+
+    # Ensure that all labels correspond to valid MNIST digit classes.
+    if np.any((label_indices < 0) | (label_indices >= 10)):
+        raise ValueError("Labels must contain integers from 0 to 9.")
+
+    # Step 1: Train the lower RBMs using greedy layer-wise pretraining.
+    # Each subsequent RBM learns the hidden activation probabilities
+    # produced by the RBM immediately below it.
+    layers, errors = greedy_stack(
+        x,
+        label_indices,
+        sizes,
+        epochs,
+        lr,
+        rng
+    )
+
+    # Step 2: Perform a deterministic upward pass through all
+    # lower RBMs to obtain the final hidden activation probabilities.
+    pen = up_pass(x, layers)
+
+    # Step 3: Convert digit labels into ten-dimensional one-hot vectors.
+    # Each row contains exactly one active label unit.
+    one_hot_labels = np.eye(10, dtype=np.float64)[label_indices]
+
+    # Append the one-hot label vectors after the learned feature
+    # probabilities to construct the top RBM's visible data.
+    top_data = np.concatenate(
+        (pen, one_hot_labels),
+        axis=1
+    )
+
+    # Step 4: Train the top-level RBM using the combined feature
+    # representations and digit labels.
+    # The final ten visible units use a softmax distribution.
+    top, top_errors = train_rbm(
+        top_data,
+        label_indices,
+        n_top,
+        top_epochs,
+        lr,
+        rng,
+        n_labels=10
+    )
+
+    # Return the complete DBN model and reconstruction error histories.
+    return {
+        "layers": layers,
+        "top": top,
+        "errors": errors + [top_errors]
+    }
+

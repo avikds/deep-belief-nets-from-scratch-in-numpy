@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** cd1_gradient
 - [x] **6.** train_rbm
 - [x] **7.** greedy_stack
+- [x] **8.** train_dbn
 
 ---
 
