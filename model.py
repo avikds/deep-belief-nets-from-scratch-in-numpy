@@ -127,3 +127,94 @@ def rbm_energy(v, h, W, b, c):
 
     return energy.astype(np.float64)
 
+# Step 3 - hidden_probs
+def hidden_probs(v, W, c):
+    """
+    Compute the conditional activation probabilities of hidden units.
+
+    The conditional probability is:
+
+        p(h_j = 1 | v) = sigmoid(c_j + sum_i(v_i * W_ij))
+
+    Parameters
+    ----------
+    v : numpy.ndarray
+        Visible-unit states with shape (n, nv).
+    W : numpy.ndarray
+        Weight matrix with shape (nv, nh).
+    c : numpy.ndarray
+        Hidden-unit biases with shape (nh,).
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array of shape (n, nh) containing hidden-unit
+        activation probabilities.
+    """
+
+    # Calculate the total input received by each hidden unit.
+    hidden_input = v @ W + c
+
+    # Convert the activation values into probabilities.
+    return logistic(hidden_input)
+
+
+def visible_probs(h, W, b, n_labels=0):
+    """
+    Compute the conditional activation probabilities of visible units.
+
+    Binary visible units use the logistic (sigmoid) function.
+    When n_labels > 0, the last n_labels visible units form
+    a mutually exclusive softmax group.
+
+    Parameters
+    ----------
+    h : numpy.ndarray
+        Hidden-unit states with shape (n, nh).
+    W : numpy.ndarray
+        Weight matrix with shape (nv, nh).
+    b : numpy.ndarray
+        Visible-unit biases with shape (nv,).
+    n_labels : int, optional
+        Number of visible label units forming the softmax group.
+        Defaults to 0, meaning all visible units use the logistic
+        function.
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array of shape (n, nv) containing visible-unit
+        activation probabilities.
+    """
+
+    # Calculate the total input received by each visible unit.
+    visible_input = h @ W.T + b
+
+    # Initially apply the logistic function to all visible units.
+    probabilities = logistic(visible_input)
+
+    # Replace the probabilities of the label group with softmax
+    # probabilities when label units are specified.
+    if n_labels > 0:
+
+        # Extract the logits corresponding to the label units.
+        label_logits = visible_input[:, -n_labels:]
+
+        # Subtract the maximum logit in each row for numerical stability.
+        shifted_logits = label_logits - np.max(
+            label_logits, axis=1, keepdims=True
+        )
+
+        # Calculate the exponentials of the shifted logits.
+        exp_logits = np.exp(shifted_logits)
+
+        # Normalize the exponentials so that each row sums to one.
+        softmax_probs = exp_logits / np.sum(
+            exp_logits, axis=1, keepdims=True
+        )
+
+        # Replace the logistic probabilities of the label units.
+        probabilities[:, -n_labels:] = softmax_probs
+
+    return probabilities
+

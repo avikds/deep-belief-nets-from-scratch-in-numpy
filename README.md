@@ -12,6 +12,7 @@ python scaffold.py
 
 - [x] **1.** logistic
 - [x] **2.** rbm_energy
+- [x] **3.** hidden_probs
 
 ---
 
