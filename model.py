@@ -273,3 +273,89 @@ def free_energy(v, W, b, c):
 
     return energy.astype(np.float64)
 
+# Step 5 - cd1_gradient
+def cd1_gradient(v0, W, b, c, rng, n_labels=0):
+    """
+    Compute the Contrastive Divergence (CD-1) learning signal
+    for a mini-batch using one full step of alternating Gibbs sampling.
+
+    The procedure consists of:
+        1. Sample hidden states from the original visible data.
+        2. Reconstruct visible-unit probabilities.
+        3. Sample hidden states from the reconstructed data.
+        4. Calculate the positive-minus-negative phase gradients.
+
+    Parameters
+    ----------
+    v0 : numpy.ndarray
+        Original visible-unit data with shape (m, nv).
+    W : numpy.ndarray
+        Weight matrix with shape (nv, nh).
+    b : numpy.ndarray
+        Visible-unit biases with shape (nv,).
+    c : numpy.ndarray
+        Hidden-unit biases with shape (nh,).
+    rng : numpy.random.Generator
+        NumPy random-number generator used for sampling.
+    n_labels : int, optional
+        Number of visible label units forming a softmax group.
+        Defaults to 0.
+
+    Returns
+    -------
+    tuple
+        A tuple containing:
+        dW : numpy.ndarray
+            Weight gradient with shape (nv, nh).
+        db : numpy.ndarray
+            Visible bias gradient with shape (nv,).
+        dc : numpy.ndarray
+            Hidden bias gradient with shape (nh,).
+        v1 : numpy.ndarray
+            Reconstructed visible probabilities with shape (m, nv).
+    """
+
+    # Convert the original visible data to float64.
+    v0 = np.asarray(v0, dtype=np.float64)
+
+    # Step 1: Calculate hidden activation probabilities from
+    # the original training data and sample binary hidden states.
+    h0 = sample_states(
+        hidden_probs(v0, W, c),
+        rng
+    )
+
+    # Step 2: Reconstruct visible-unit probabilities from h0.
+    # Keep these probabilities rather than sampling visible states.
+    v1 = visible_probs(
+        h0, W, b, n_labels=n_labels
+    )
+
+    # Step 3: Calculate hidden activation probabilities from
+    # the reconstructed visible data and sample binary states.
+    h1 = sample_states(
+        hidden_probs(v1, W, c),
+        rng
+    )
+
+    # Determine the mini-batch size.
+    m = v0.shape[0]
+
+    # Step 4: Calculate the positive-minus-negative phase
+    # visible-hidden correlation gradient.
+    dW = (v0.T @ h0 - v1.T @ h1) / m
+
+    # Calculate the visible-unit bias gradient.
+    db = np.mean(v0 - v1, axis=0)
+
+    # Calculate the hidden-unit bias gradient.
+    dc = np.mean(h0 - h1, axis=0)
+
+    # Return gradients and reconstructed visible probabilities.
+    return (
+        dW.astype(np.float64),
+        db.astype(np.float64),
+        dc.astype(np.float64),
+        v1.astype(np.float64)
+    )
+

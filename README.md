@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** rbm_energy
 - [x] **3.** hidden_probs
 - [x] **4.** free_energy
+- [x] **5.** cd1_gradient
 
 ---
 
