@@ -476,3 +476,123 @@ def train_rbm(data, labels, n_hidden, epochs, lr, rng, n_labels=0):
 
     return rbm, errors
 
+# Step 7 - greedy_stack
+def up_pass(x, layers):
+    """
+    Perform a deterministic bottom-up pass through a stack of RBMs.
+
+    Each layer transforms its input into hidden activation
+    probabilities using the corresponding RBM's weights and
+    hidden biases.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        Input data with shape (n, nv).
+    layers : list
+        List of trained RBM dictionaries, ordered from bottom
+        layer to top layer.
+
+    Returns
+    -------
+    numpy.ndarray
+        Hidden activation probabilities of the final layer,
+        with shape (n, sizes[-1]).
+    """
+
+    # Convert the input data to float64 without modifying
+    # the original input array.
+    activations = np.asarray(x, dtype=np.float64)
+
+    # Propagate activation probabilities through each RBM.
+    for layer in layers:
+
+        # Calculate the hidden activation probabilities
+        # using the current layer's weights and hidden biases.
+        activations = hidden_probs(
+            activations,
+            layer["W"],
+            layer["c"]
+        )
+
+    return activations
+
+
+def greedy_stack(x, labels, sizes, epochs, lr, rng):
+    """
+    Train a Deep Belief Network using greedy layer-wise RBM pretraining.
+
+    The first RBM is trained directly on the original input data.
+    Each subsequent RBM is trained on the hidden activation
+    probabilities produced by the previously trained RBM.
+
+    Hidden probabilities are used as the next layer's training
+    data rather than sampled binary hidden states.
+
+    Parameters
+    ----------
+    x : numpy.ndarray
+        Original training data with shape (N, nv).
+    labels : numpy.ndarray
+        Digit class labels used to construct balanced mini-batches.
+    sizes : list or tuple
+        Number of hidden units for each RBM, ordered from bottom
+        layer to top layer.
+    epochs : int
+        Number of training epochs for each RBM.
+    lr : float
+        Learning rate used for RBM training.
+    rng : numpy.random.Generator
+        NumPy random-number generator used throughout training.
+
+    Returns
+    -------
+    tuple
+        layers : list
+            List of trained RBM dictionaries, ordered from bottom
+            layer to top layer.
+
+        errors : list
+            List containing the per-epoch reconstruction errors
+            for each trained RBM.
+    """
+
+    # Convert the original training data to float64.
+    # The input data itself is not modified.
+    current_data = np.asarray(x, dtype=np.float64)
+
+    # Store the trained RBMs in bottom-to-top order.
+    layers = []
+
+    # Store the reconstruction error history of each RBM.
+    errors = []
+
+    # Train one RBM for each requested hidden-layer size.
+    for n_hidden in sizes:
+
+        # Train the current RBM on the available input features.
+        rbm, layer_errors = train_rbm(
+            current_data,
+            labels,
+            n_hidden,
+            epochs,
+            lr,
+            rng
+        )
+
+        # Save the trained RBM.
+        layers.append(rbm)
+
+        # Save this RBM's reconstruction error history.
+        errors.append(layer_errors)
+
+        # Generate deterministic hidden activation probabilities.
+        # These become the training data for the next RBM.
+        current_data = hidden_probs(
+            current_data,
+            rbm["W"],
+            rbm["c"]
+        )
+
+    return layers, errors
+
