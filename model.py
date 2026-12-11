@@ -832,3 +832,65 @@ def classify(x, dbn):
 
     return predictions
 
+# Step 10 - down_pass
+def down_pass(pen, layers, rng):
+    """
+    Perform a top-down generative pass through a stack of RBMs.
+
+    Starting from binary states of the penultimate layer, propagate
+    downward using the generative weights of each RBM.
+
+    Intermediate layers are sampled into binary states, while the
+    final visible pixel probabilities are returned without sampling.
+
+    Parameters
+    ----------
+    pen : numpy.ndarray
+        Binary states of the penultimate layer with shape (n, k).
+    layers : list
+        List of trained RBM dictionaries, ordered from bottom
+        layer to top layer.
+    rng : numpy.random.Generator
+        NumPy random-number generator used for sampling intermediate
+        binary states.
+
+    Returns
+    -------
+    numpy.ndarray
+        Float64 array containing the generated pixel probabilities
+        with shape (n, 784).
+    """
+
+    # Convert the initial penultimate-layer states to float64.
+    current_states = np.asarray(pen, dtype=np.float64)
+
+    # Traverse the trained RBMs from the top layer down to the
+    # bottom layer.
+    for layer_idx in range(len(layers) - 1, -1, -1):
+
+        # Retrieve the current RBM.
+        rbm = layers[layer_idx]
+
+        # Generate visible-unit probabilities using the generative
+        # weights, which are the transpose of the recognition weights.
+        visible_probabilities = visible_probs(
+            current_states,
+            rbm["W"],
+            rbm["b"]
+        )
+
+        # If this is the bottom RBM, return pixel probabilities
+        # without sampling them into binary states.
+        if layer_idx == 0:
+            return visible_probabilities.astype(np.float64)
+
+        # For intermediate layers, sample binary states before
+        # passing them to the next lower RBM.
+        current_states = sample_states(
+            visible_probabilities,
+            rng
+        )
+
+    # An empty layer list cannot produce an image.
+    raise ValueError("The layers list must contain at least one RBM.")
+
